@@ -28,7 +28,7 @@
 \title{\textbf{Q-learning frente a Expected SARSA en MountainCar}\\[0.3em]
 \large Proyecto de aprendizaje por refuerzo\\
 Introducción a la Inteligencia Artificial --- Curso 2026/27}
-\author{\PENDIENTE{Tu nombre y apellidos}\\
+\author{Loris Messinese\\
 Grado en Ciencia de Datos e Inteligencia Artificial\\
 Universidad Miguel Hernández\\[0.8em]
 Repositorio: \url{https://github.com/lorismes/qlearning-vs-expected-sarsa-mountaincar}}
@@ -52,9 +52,9 @@ secuencial clásico \cite{moore1990}, con una dificultad característica: la rec
 ($-1$ en cada paso hasta llegar), así que el agente no recibe ninguna señal de progreso hasta que alcanza
 la meta por primera vez.
 
-\PENDIENTE{1--2 frases en tus palabras: por qué te interesa este problema. Por ejemplo, que una acción que
-parece mala a corto plazo (ir hacia la izquierda) es la buena a largo plazo, que es justo lo que el
-aprendizaje por refuerzo sabe resolver.}
+He elegido este problema porque me pareció muy interesante que el agente tiene que tomar acciones que parecen malas a corto plazo,
+sin obtener una recompensa inmediata para poder llegar a la meta a largo plazo.
+
 
 En este trabajo se formula el problema como un MDP, se discretiza el estado continuo y se resuelve con dos
 métodos tabulares programados desde cero: \textbf{Q-learning}, visto en clase, y \textbf{Expected SARSA}
@@ -304,7 +304,7 @@ parecen buenos. Q-learning propaga ese valor optimista con el $\max$ y aprende a
 SARSA lo diluye al promediar y resulta menos afectado. Es un error fácil de cometer, y en este problema, donde
 al principio casi todos los episodios acaban truncados, es decisivo.
 
-\paragraph{Qué no funcionó.} \PENDIENTE{revisar y completar con tu experiencia} Las primeras pruebas, con 20
+\paragraph{Qué no funcionó.}  Las primeras pruebas, con 20
 casillas y $\alpha = 0.1$ sin barrido, daban un retorno de unos $-174$. Las rejillas finas (30--40 casillas)
 necesitan muchos más episodios de los disponibles, y $\alpha = 0.5$ no converge.
 
@@ -335,19 +335,16 @@ necesitan muchos más episodios de los disponibles, y $\alpha = 0.5$ no converge
   \item Distinguir entre fin de episodio y truncamiento es esencial: hacerlo mal impide aprender a Q-learning.
 \end{itemize}
 
-\PENDIENTE{opcional: una frase sobre qué harías después; por ejemplo, codificación por baldosas
-(\emph{tile coding}) o DQN para evitar la discretización.}
+
 
 % =======================================================================================
 \section{Declaración de uso de IA}
 % =======================================================================================
 
-\PENDIENTE{redactar en tus palabras; lo siguiente es una propuesta}
-Se ha usado el asistente Claude (Anthropic) para: analizar la guía del trabajo y elegir el entorno; escribir y
-depurar el código (agentes, bucle de entrenamiento, scripts de experimentos y figuras); y preparar el
-esqueleto de esta memoria. Comprobaciones propias: lectura y comprensión de todo el código; verificación de
-que la ecuación de Expected SARSA coincide con la de Sutton y Barto (2018); ejecución de los experimentos y
-revisión de las figuras y de los resultados en crudo; y \PENDIENTE{añadir lo que hayas comprobado tú}.
+He usado Claude Code (Opus 5.5) para: analizar la guía del trabajo y las prácticas hechas en clase, escribir y depurar el código;
+preparar el esqueleto de esta memoria. Yo mismo he elegido el entorno, he leído y entendido todo el código,
+he verificado cada salida de código así como las figuras.
+
 
 % =======================================================================================
 % Referencias
