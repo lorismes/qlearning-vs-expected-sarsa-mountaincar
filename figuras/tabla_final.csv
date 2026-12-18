@@ -1,0 +1,5 @@
+Método,Retorno evaluación,Tasa de éxito (%),Episodios hasta umbral,Tiempo entrenamiento (s)
+Aleatorio,-200.0 ± 0.0,0.0 ± 0.0,— (0/10 semillas),48
+Heurístico,-119.5 ± 0.3,100.0 ± 0.0,100 ± 0 (10/10 semillas),25
+Q-learning,-160.6 ± 18.1,76.9 ± 37.3,3245 ± 1473 (10/10 semillas),130
+Expected SARSA,-163.7 ± 19.4,81.1 ± 39.2,2418 ± 494 (10/10 semillas),133

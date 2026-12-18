@@ -1,0 +1,380 @@
+\documentclass[11pt,a4paper]{article}
+
+% ---------------------------------------------------------------------------------------
+% Paquetes
+% ---------------------------------------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla,es-nolists]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{float}
+
+\graphicspath{{../figuras/}{figuras/}}
+\hypersetup{colorlinks=true, linkcolor=blue!50!black, urlcolor=blue!50!black, citecolor=blue!50!black}
+
+% Texto que tienes que completar o revisar tú (sale en rojo). Bórralo todo antes de entregar.
+\newcommand{\PENDIENTE}[1]{\textcolor{red}{\textbf{[PENDIENTE: #1]}}}
+
+% ---------------------------------------------------------------------------------------
+% Portada (obligatorio: nombre y enlace al repositorio)
+% ---------------------------------------------------------------------------------------
+\title{\textbf{Q-learning frente a Expected SARSA en MountainCar}\\[0.3em]
+\large Proyecto de aprendizaje por refuerzo\\
+Introducción a la Inteligencia Artificial --- Curso 2026/27}
+\author{\PENDIENTE{Tu nombre y apellidos}\\
+Grado en Ciencia de Datos e Inteligencia Artificial\\
+Universidad Miguel Hernández\\[0.8em]
+Repositorio: \url{https://github.com/USUARIO/REPOSITORIO} \PENDIENTE{poner el enlace real}}
+\date{18 de diciembre de 2026}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{empty}
+\newpage
+\setcounter{page}{1}
+
+% =======================================================================================
+\section{Introducción}
+% =======================================================================================
+
+En el entorno \emph{MountainCar} un coche se encuentra en el fondo de un valle y debe llegar a la cima
+de la colina de la derecha. El motor no tiene fuerza suficiente para subir directamente: el coche tiene que
+aprender a balancearse, alejándose primero de la meta para ganar impulso. Es un problema de decisión
+secuencial clásico \cite{moore1990}, con una dificultad característica: la recompensa es escasa
+($-1$ en cada paso hasta llegar), así que el agente no recibe ninguna señal de progreso hasta que alcanza
+la meta por primera vez.
+
+\PENDIENTE{1--2 frases en tus palabras: por qué te interesa este problema. Por ejemplo, que una acción que
+parece mala a corto plazo (ir hacia la izquierda) es la buena a largo plazo, que es justo lo que el
+aprendizaje por refuerzo sabe resolver.}
+
+En este trabajo se formula el problema como un MDP, se discretiza el estado continuo y se resuelve con dos
+métodos tabulares programados desde cero: \textbf{Q-learning}, visto en clase, y \textbf{Expected SARSA}
+\cite{sutton2018,vanseijen2009}, no visto en clase. Ambos se comparan con dos baselines (un agente
+aleatorio y una regla heurística) con 10 semillas, tras elegir los hiperparámetros mediante un barrido.
+Como ampliación se incluye un estudio de ablación sobre cómo tratar el final de un episodio por límite de
+tiempo.
+
+% =======================================================================================
+\section{Entorno y formulación como MDP}
+% =======================================================================================
+
+Se usa \texttt{MountainCar-v0} de Gymnasium \cite{gymnasium}. La formulación como MDP es:
+
+\begin{itemize}
+  \item \textbf{Estados.} $s = (x, v)$, con posición $x \in [-1.2, 0.6]$ y velocidad $v \in [-0.07, 0.07]$,
+        ambas continuas. El episodio empieza con $x$ aleatoria en $[-0.6, -0.4]$ y $v = 0$.
+  \item \textbf{Acciones.} $\mathcal{A} = \{0, 1, 2\}$: empujar a la izquierda, no empujar y empujar a la derecha.
+  \item \textbf{Recompensa.} $r_t = -1$ en cada paso. Maximizar el retorno equivale a llegar a la meta en el
+        menor número de pasos.
+  \item \textbf{Fin de episodio (\emph{terminated}).} El coche alcanza la meta ($x \geq 0.5$).
+  \item \textbf{Truncamiento (\emph{truncated}).} El episodio se corta a los 200 pasos. El retorno está, por tanto,
+        en $[-200, 0)$: $-200$ significa que no llegó a la meta.
+  \item \textbf{Factor de descuento.} $\gamma = 0.99$.
+\end{itemize}
+
+\paragraph{Discretización.} Los métodos tabulares necesitan un conjunto finito de estados. Cada variable se
+divide en $n$ intervalos iguales entre su mínimo y su máximo, y el estado continuo se sustituye por el par de
+índices $(i, j)$ de la casilla en que cae (\texttt{np.digitize}, como en la práctica de LunarLander). Resulta
+una tabla $Q$ de $n \times n \times 3$ valores. Se usan intervalos uniformes porque solo hay dos variables y
+ambas tienen rangos acotados conocidos. El valor de $n$ es un hiperparámetro y se elige con el barrido
+(sección~\ref{sec:diseno}).
+
+Hay que tener en cuenta que la discretización hace que el problema deje de ser estrictamente markoviano:
+estados continuos distintos dentro de una misma casilla comparten la misma acción, aunque su mejor acción
+pueda ser distinta.
+
+% =======================================================================================
+\section{Métodos}
+% =======================================================================================
+
+\subsection{Baselines}
+\begin{itemize}
+  \item \textbf{Aleatorio}: elige una acción uniformemente al azar. Es el resultado mínimo de referencia.
+  \item \textbf{Heurístico}: empuja en la dirección en que ya se mueve el coche (derecha si $v \geq 0$,
+        izquierda si $v < 0$). Es una regla de una línea que bombea energía al sistema y sirve de referencia
+        de lo que se puede conseguir con conocimiento del problema.
+\end{itemize}
+
+\subsection{Q-learning}
+Q-learning \cite{sutton2018} estima la función acción-valor con la ecuación de Bellman. Tras cada paso
+$(s, a, r, s')$:
+\begin{equation}
+  Q(s,a) \leftarrow Q(s,a) + \alpha \left[ r + \gamma \max_{a'} Q(s', a') - Q(s,a) \right].
+  \label{eq:qlearning}
+\end{equation}
+Es un método \emph{off-policy}: aunque el agente actúa con una política $\varepsilon$-voraz, el objetivo
+usa el máximo, es decir, el valor de la política voraz.
+
+\subsection{Expected SARSA (método no visto en clase)}
+Expected SARSA \cite{sutton2018,vanseijen2009} cambia únicamente el valor que se asigna al estado siguiente.
+En lugar del máximo usa el \textbf{valor esperado} de $Q(s', \cdot)$ según la política $\pi$ que sigue el agente:
+\begin{equation}
+  Q(s,a) \leftarrow Q(s,a) + \alpha \left[ r + \gamma \sum_{a'} \pi(a' \mid s')\, Q(s', a') - Q(s,a) \right].
+  \label{eq:esarsa}
+\end{equation}
+Con una política $\varepsilon$-voraz y $|\mathcal{A}| = 3$ acciones, las probabilidades son
+\begin{equation}
+  \pi(a' \mid s') =
+  \begin{cases}
+    1 - \varepsilon + \dfrac{\varepsilon}{3} & \text{si } a' = \arg\max_b Q(s', b),\\[0.6em]
+    \dfrac{\varepsilon}{3} & \text{en otro caso.}
+  \end{cases}
+\end{equation}
+
+\paragraph{Diferencias con lo visto en clase.}
+\begin{itemize}
+  \item Frente a Q-learning, tiene en cuenta que el agente a veces explora. Cuando $\varepsilon \to 0$, las
+        ecuaciones (\ref{eq:qlearning}) y (\ref{eq:esarsa}) coinciden.
+  \item Frente a SARSA, que usa $Q(s', a')$ con la acción $a'$ realmente elegida (una muestra aleatoria),
+        Expected SARSA promedia sobre todas las acciones posibles. Elimina así la varianza debida a la
+        elección aleatoria de $a'$ y suele permitir valores de $\alpha$ mayores \cite{vanseijen2009}.
+  \item El coste por paso es ligeramente mayor (una suma sobre las acciones en lugar de un máximo), algo
+        irrelevante con solo 3 acciones.
+\end{itemize}
+
+\subsection{Implementación}
+Todo el código está programado desde cero en Python con NumPy, sin Stable-Baselines3. La clase
+\texttt{AgenteExpectedSarsa} hereda de \texttt{AgenteQLearning} y solo redefine el método
+\texttt{valor\_siguiente}, de modo que ambos métodos comparten exactamente el mismo bucle de entrenamiento,
+discretización y exploración. La exploración es $\varepsilon$-voraz con decaimiento geométrico de
+$\varepsilon = 1$ a $0.01$ en el primer 25\,\% de los episodios (la regla 25/75 de las prácticas). La tabla
+$Q$ se inicializa a ceros. Como todas las recompensas son negativas, esta inicialización es
+\emph{optimista}: las acciones no probadas parecen mejores que las probadas, lo que empuja al agente a
+explorar.
+
+\paragraph{Truncamiento.} Si el episodio termina porque el coche llega a la meta, el objetivo es solo $r$
+(no hay futuro). Si se corta por llegar a 200 pasos, el estado $s'$ \emph{no} es terminal: el coche seguiría
+moviéndose, y por eso se mantiene el término $\gamma\, Q(s', \cdot)$. El código de la práctica de LunarLander
+trata ambos casos igual (\texttt{done = terminated or truncated}). En la sección~\ref{sec:ablacion} se mide
+el efecto de esta diferencia.
+
+% =======================================================================================
+\section{Diseño experimental}
+\label{sec:diseno}
+% =======================================================================================
+
+\begin{itemize}
+  \item \textbf{Barrido de hiperparámetros.} Rejilla de $\alpha \in \{0.05, 0.1, 0.2, 0.3, 0.5\}$ por
+        $n \in \{10, 15, 20, 30, 40\}$ casillas, para los dos métodos, con 3 semillas y 5\,000 episodios
+        (150 ejecuciones). \textbf{Criterio de elección, fijado de antemano}: la combinación con mejor retorno
+        medio de evaluación promediando ambos métodos. Se usa la misma combinación para los dos para
+        compararlos en igualdad de condiciones.
+  \item \textbf{Experimento principal.} Los 4 agentes con los hiperparámetros elegidos, 10 semillas
+        (0--9) y 10\,000 episodios de entrenamiento cada uno. Los baselines juegan el mismo número de
+        episodios, sin aprender.
+  \item \textbf{Ablación del truncamiento.} Ambos métodos con 5 semillas, tratando el truncamiento
+        correctamente o como fin de episodio.
+  \item \textbf{Evaluación.} Separada del entrenamiento: tras entrenar, 100 episodios con la política voraz
+        ($\varepsilon = 0$), sin actualizar la tabla, en un entorno aparte con semilla $s + 100\,000$.
+  \item \textbf{Métricas.} Retorno de evaluación (media $\pm$ desviación típica entre semillas), tasa de
+        éxito (porcentaje de episodios de evaluación que llegan a la meta), eficiencia de muestras (primer
+        episodio en que la media móvil de 100 episodios de entrenamiento alcanza $-150$, umbral fijado antes de
+        experimentar) y tiempo de entrenamiento.
+  \item \textbf{Semillas y reproducibilidad.} Cada ejecución fija la semilla del entorno
+        (\texttt{env.reset(seed)}) y la del agente (\texttt{np.random.default\_rng(seed)}). Toda la
+        configuración está en ficheros YAML y los resultados en crudo se guardan en CSV en el repositorio.
+  \item \textbf{Hardware.} CPU AMD Ryzen 5 3600 (6 núcleos), con 6 ejecuciones en paralelo. No se usa GPU.
+        Cada entrenamiento de 10\,000 episodios tarda unos 130\,s. El barrido completo tardó unos 35 minutos.
+\end{itemize}
+
+% =======================================================================================
+\section{Resultados}
+% =======================================================================================
+
+\subsection{Barrido de hiperparámetros}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{barrido_alpha_casillas.png}
+  \caption{Retorno medio de evaluación (política voraz, 3 semillas, 5\,000 episodios) para cada combinación
+  de $\alpha$ y número de casillas por variable. Más claro es mejor; $-200$ significa que nunca llega a la meta.}
+  \label{fig:barrido}
+\end{figure}
+
+La mejor combinación según el criterio fijado es $\alpha = 0.1$ con $n = 10$ casillas (retorno medio de
+$-139$ para Q-learning y $-142$ para Expected SARSA), seguida de $\alpha = 0.2$ con $n = 20$
+(figura~\ref{fig:barrido}). Destacan tres patrones:
+\begin{itemize}
+  \item Los mejores valores siguen una \textbf{diagonal}: $(0.1, 10)$, $(0.2, 20)$, $(0.3, 30)$. Con una rejilla
+        más fina cada casilla se visita menos veces, y hace falta un $\alpha$ mayor para aprender en el mismo
+        número de episodios.
+  \item $\alpha = 0.5$ es malo para todos los tamaños: las actualizaciones son demasiado bruscas y la tabla
+        oscila.
+  \item Con 40 casillas (1\,600 estados) y $\alpha$ pequeño apenas se aprende en 5\,000 episodios.
+\end{itemize}
+
+\subsection{Comparación principal}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{curvas_aprendizaje.png}
+  \caption{Curvas de aprendizaje: retorno por episodio de entrenamiento (media móvil de 100 episodios).
+  La línea es la media de 10 semillas y la banda, $\pm 1$ desviación típica entre semillas.}
+  \label{fig:curvas}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{Métricas de evaluación (política voraz, 100 episodios por semilla). Media $\pm$ desviación
+  típica entre las 10 semillas.}
+  \label{tab:final}
+  \begin{tabular}{lcccc}
+    \toprule
+    Método & Retorno evaluación & Tasa de éxito (\%) & Episodios hasta $-150$ & Tiempo (s) \\
+    \midrule
+    Aleatorio      & $-200.0 \pm 0.0$  & $0.0 \pm 0.0$    & nunca (0/10)            & 48  \\
+    Heurístico     & $-119.5 \pm 0.3$  & $100.0 \pm 0.0$  & $100 \pm 0$ (10/10)     & 25  \\
+    Q-learning     & $-160.6 \pm 18.1$ & $76.9 \pm 37.3$  & $3245 \pm 1473$ (10/10) & 130 \\
+    Expected SARSA & $-163.7 \pm 19.4$ & $81.1 \pm 39.2$  & $2418 \pm 494$ (10/10)  & 133 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Ambos métodos aprenden a llegar a la meta (figura~\ref{fig:curvas}). Durante los primeros $\sim$700
+episodios ninguno llega, porque $\varepsilon$ es alto y las acciones aleatorias no acumulan impulso. A partir
+de ahí el retorno mejora hasta estabilizarse en torno a $-160$ hacia el episodio 3\,000. El rendimiento final
+de los dos métodos es prácticamente igual: la diferencia ($-160.6$ frente a $-163.7$) es mucho menor que la
+variación entre semillas (tabla~\ref{tab:final}). Donde sí se diferencian es en la \textbf{eficiencia de
+muestras}: Expected SARSA alcanza el umbral unos 800 episodios antes y con una desviación típica tres veces
+menor ($\pm 494$ frente a $\pm 1473$).
+
+\subsection{Política aprendida}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{politica_y_valor.png}
+  \caption{Arriba: $V(s) = \max_a Q(s,a)$ sobre la rejilla. Abajo: acción voraz en cada casilla. En blanco,
+  casillas nunca visitadas. Semilla 6, representativa (ambos métodos llegan a la meta en evaluación).}
+  \label{fig:politica}
+\end{figure}
+
+La figura~\ref{fig:politica} muestra que $V(s)$ es mínimo en el fondo del valle con velocidad casi nula
+(es el estado desde el que más falta para llegar) y máximo cerca de la meta con velocidad positiva. En la
+política, la zona central queda dividida por la velocidad: con $v < 0$ se empuja a la izquierda (rojo) y con
+$v > 0$, a la derecha (azul). Es decir, \textbf{los agentes redescubren por sí solos la regla heurística}.
+Las casillas de los bordes, poco visitadas, tienen acciones más ruidosas.
+
+\subsection{Ablación: tratamiento del truncamiento}
+\label{sec:ablacion}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\textwidth]{ablacion_truncado.png}
+  \caption{Retorno de evaluación (5 semillas) tratando el truncamiento correctamente (\emph{bootstrap})
+  o anulando $Q(s')$ como en el código de las prácticas. Barras de error: $\pm 1$ desviación típica.}
+  \label{fig:ablacion}
+\end{figure}
+
+Al anular $Q(s')$ en el truncamiento, \textbf{Q-learning deja de funcionar}: su retorno de evaluación pasa de
+$-158$ a $-198$ y su tasa de éxito, del 84\,\% al 3\,\% (figura~\ref{fig:ablacion}). Expected SARSA mantiene
+el retorno ($-171$ en ambos casos), pero su tasa de éxito baja del 63\,\% al 49\,\% y tarda el doble en llegar
+al umbral (2\,464 frente a 4\,898 episodios).
+
+% =======================================================================================
+\section{Discusión y limitaciones}
+% =======================================================================================
+
+\paragraph{Q-learning frente a Expected SARSA.} El rendimiento final es equivalente, lo esperable: al final del
+entrenamiento $\varepsilon = 0.01$ y los dos objetivos (\ref{eq:qlearning}) y (\ref{eq:esarsa}) son casi
+idénticos. La diferencia está al principio, cuando $\varepsilon$ es alto. Ahí Expected SARSA promedia sobre
+las acciones en lugar de quedarse con el máximo, que con estimaciones ruidosas tiende a sobreestimar. Sus
+actualizaciones son más estables, lo que se refleja en un aprendizaje más rápido y, sobre todo, más
+consistente entre semillas.
+
+\paragraph{¿Por qué la heurística gana a los dos?} Con $10 \times 10$ casillas, la política es constante
+dentro de cada casilla, lo que limita la precisión. Además, en 2 de cada 10 semillas la política voraz final
+fracasa en evaluación (por ejemplo, Expected SARSA con la semilla 4: 0\,\% de éxito en evaluación frente al
+87\,\% en los últimos 500 episodios de entrenamiento). La explicación es que, al ser determinista y estar
+discretizada, la política puede quedar atrapada en un ciclo de casillas sin salida. Durante el entrenamiento
+el 1\,\% de acciones aleatorias basta para romper el ciclo. Esto explica también la gran desviación típica de
+la tasa de éxito.
+
+\paragraph{Ablación.} Anular $Q(s')$ al truncar enseña al agente que el estado alcanzado en el paso 200 vale
+$-1$, cuando en realidad le quedan muchos pasos negativos por delante. Esos estados (los de no haber llegado)
+parecen buenos. Q-learning propaga ese valor optimista con el $\max$ y aprende a no ir a la meta. Expected
+SARSA lo diluye al promediar y resulta menos afectado. Es un error fácil de cometer, y en este problema, donde
+al principio casi todos los episodios acaban truncados, es decisivo.
+
+\paragraph{Qué no funcionó.} \PENDIENTE{revisar y completar con tu experiencia} Las primeras pruebas, con 20
+casillas y $\alpha = 0.1$ sin barrido, daban un retorno de unos $-174$. Las rejillas finas (30--40 casillas)
+necesitan muchos más episodios de los disponibles, y $\alpha = 0.5$ no converge.
+
+\paragraph{Limitaciones.}
+\begin{itemize}
+  \item El barrido usa 3 semillas y 5\,000 episodios, menos que el experimento principal (10 semillas y
+        10\,000 episodios). La diferencia entre las dos mejores combinaciones no es concluyente con 3 semillas.
+  \item Se usan los mismos hiperparámetros para los dos métodos. Es una comparación justa, pero puede que no
+        sea la mejor configuración para cada uno por separado.
+  \item No se ha barrido la estrategia de exploración ($\varepsilon$ y su decaimiento) ni $\gamma$.
+  \item La discretización uniforme es sencilla, pero desperdicia casillas en zonas poco visitadas. La ablación
+        usa solo 5 semillas.
+\end{itemize}
+
+% =======================================================================================
+\section{Conclusiones}
+% =======================================================================================
+
+\begin{itemize}
+  \item Q-learning y Expected SARSA tabulares resuelven MountainCar discretizado, con un retorno de evaluación
+        de unos $-160$ (frente a $-200$ del agente aleatorio).
+  \item Su rendimiento final es equivalente, pero Expected SARSA aprende antes y de forma más consistente
+        entre semillas.
+  \item Los hiperparámetros importan mucho: $\alpha$ y el tamaño de la rejilla interactúan, y la mejor
+        combinación ($\alpha = 0.1$, 10 casillas) se ha elegido con el barrido.
+  \item Una heurística sencilla ($-120$) supera a ambos. La discretización limita la precisión de la política,
+        aunque los agentes llegan por sí solos a una estrategia equivalente.
+  \item Distinguir entre fin de episodio y truncamiento es esencial: hacerlo mal impide aprender a Q-learning.
+\end{itemize}
+
+\PENDIENTE{opcional: una frase sobre qué harías después; por ejemplo, codificación por baldosas
+(\emph{tile coding}) o DQN para evitar la discretización.}
+
+% =======================================================================================
+\section{Declaración de uso de IA}
+% =======================================================================================
+
+\PENDIENTE{redactar en tus palabras; lo siguiente es una propuesta}
+Se ha usado el asistente Claude (Anthropic) para: analizar la guía del trabajo y elegir el entorno; escribir y
+depurar el código (agentes, bucle de entrenamiento, scripts de experimentos y figuras); y preparar el
+esqueleto de esta memoria. Comprobaciones propias: lectura y comprensión de todo el código; verificación de
+que la ecuación de Expected SARSA coincide con la de Sutton y Barto (2018); ejecución de los experimentos y
+revisión de las figuras y de los resultados en crudo; y \PENDIENTE{añadir lo que hayas comprobado tú}.
+
+% =======================================================================================
+% Referencias
+% =======================================================================================
+\begin{thebibliography}{9}
+
+\bibitem{sutton2018}
+R.~S. Sutton y A.~G. Barto.
+\newblock \emph{Reinforcement Learning: An Introduction}, 2.ª ed.
+\newblock MIT Press, 2018. Secciones 6.5 (Q-learning) y 6.6 (Expected Sarsa).
+
+\bibitem{vanseijen2009}
+H.~van Seijen, H.~van Hasselt, S.~Whiteson y M.~Wiering.
+\newblock A theoretical and empirical analysis of Expected Sarsa.
+\newblock En \emph{IEEE Symposium on Adaptive Dynamic Programming and Reinforcement Learning (ADPRL)},
+pp.~177--184, 2009.
+
+\bibitem{moore1990}
+A.~W. Moore.
+\newblock \emph{Efficient Memory-based Learning for Robot Control}.
+\newblock Tesis doctoral, University of Cambridge, 1990.
+
+\bibitem{gymnasium}
+M.~Towers et al.
+\newblock Gymnasium: A standard interface for reinforcement learning environments.
+\newblock \emph{arXiv:2407.17032}, 2024.
+
+\end{thebibliography}
+
+\end{document}

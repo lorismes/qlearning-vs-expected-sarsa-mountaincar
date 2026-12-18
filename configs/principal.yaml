@@ -1,0 +1,18 @@
+# Experimento principal: baselines frente a los dos métodos, con 10 semillas.
+# alpha y n_casillas salen del barrido (configs/barrido.yaml).
+nombre: principal
+metodos: [aleatorio, heuristico, qlearning, expected_sarsa]
+semillas: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+procesos: 6
+
+alpha: 0.1          # elegido con el barrido: mejor retorno medio de los dos métodos
+n_casillas: 10      # elegido con el barrido (configs/barrido.yaml)
+
+episodios: 10000
+episodios_evaluacion: 100
+gamma: 0.99
+epsilon_max: 1.0
+epsilon_min: 0.01
+porcentaje_exploracion: 0.25   # regla 25/75 de las prácticas
+cortar_en_truncado: false
+umbral_retorno: -150           # para medir la eficiencia de muestras (fijado antes de experimentar)

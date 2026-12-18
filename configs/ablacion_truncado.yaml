@@ -1,0 +1,20 @@
+# Ablación: ¿qué pasa si, como en el código de la práctica de LunarLander, tratamos el corte
+# por tiempo (truncado, 200 pasos) como si fuera el final real del episodio (Q(s')=0)?
+nombre: ablacion_truncado
+metodos: [qlearning, expected_sarsa]
+semillas: [0, 1, 2, 3, 4]
+procesos: 6
+
+barrido:
+  cortar_en_truncado: [false, true]
+
+alpha: 0.1          # elegido con el barrido: mejor retorno medio de los dos métodos
+n_casillas: 10      # elegido con el barrido (configs/barrido.yaml)
+
+episodios: 10000
+episodios_evaluacion: 100
+gamma: 0.99
+epsilon_max: 1.0
+epsilon_min: 0.01
+porcentaje_exploracion: 0.25
+umbral_retorno: -150

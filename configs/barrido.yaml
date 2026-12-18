@@ -1,0 +1,20 @@
+# Barrido de hiperparámetros: alpha x número de casillas de la discretización.
+# Se prueban las 25 combinaciones para los dos métodos, con 3 semillas cada una.
+nombre: barrido
+metodos: [qlearning, expected_sarsa]
+semillas: [0, 1, 2]
+procesos: 6
+
+barrido:
+  alpha: [0.05, 0.1, 0.2, 0.3, 0.5]
+  n_casillas: [10, 15, 20, 30, 40]
+
+# Valores fijos (los que no se barren)
+episodios: 5000
+episodios_evaluacion: 100
+gamma: 0.99
+epsilon_max: 1.0
+epsilon_min: 0.01
+porcentaje_exploracion: 0.25   # regla 25/75 de las prácticas
+cortar_en_truncado: false
+umbral_retorno: -150           # para medir la eficiencia de muestras (fijado antes de experimentar)

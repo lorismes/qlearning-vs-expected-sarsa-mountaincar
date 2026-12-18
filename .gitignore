@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.idea/
+.vscode/
+
+# LaTeX (ficheros auxiliares)
+memoria/*.aux
+memoria/*.log
+memoria/*.out
+memoria/*.synctex.gz
+memoria/main.pdf
